@@ -1,5 +1,6 @@
 [
-  { "file": "1-recipes.jpg", "path": "#/", "viewport": { "width": 1280, "height": 800 } },
-  { "file": "2-recipe.jpg", "path": "#/recipe/lemon-chickpea-pasta", "viewport": { "width": 1280, "height": 800 } },
-  { "file": "3-recipe-phone.jpg", "path": "#/recipe/black-bean-tacos", "viewport": { "width": 390, "height": 844 } }
+  { "file": "01-dashboard.png", "path": "#/dashboard", "viewport": { "width": 1280, "height": 800 } },
+  { "file": "02-budgets.png", "path": "#/budgets", "viewport": { "width": 1280, "height": 800 } },
+  { "file": "03-reports.png", "path": "#/reports", "viewport": { "width": 1280, "height": 800 } },
+  { "file": "04-phone.png", "path": "#/dashboard", "viewport": { "width": 390, "height": 844 } }
 ]
