@@ -6,8 +6,8 @@
   --sheet-rust: #faece7;
   --sheet-amber: #fbf3e2;
   --ink: #17231e;
-  --ink-mid: #43504a;
-  --ink-muted: #65716b;
+  --ink-mid: #35443d;
+  --ink-muted: #4a5851;
   --forest-deep: #17342b;
   --forest: #1e5643;
   --forest-light: #2b735a;
@@ -84,7 +84,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   max-width: var(--max-width);
   margin: 0 auto;
   padding: 0 20px;
-  height: 52px;
+  height: 48px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -232,7 +232,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .workspace {
   max-width: var(--max-width);
   margin: 0 auto;
-  padding: 12px 20px 32px;
+  padding: 8px 20px 26px;
 }
 
 /* Page Masthead Strip */
@@ -241,8 +241,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   align-items: flex-end;
   justify-content: space-between;
   gap: 14px;
-  padding-bottom: 8px;
-  margin-bottom: 11px;
+  padding-bottom: 6px;
+  margin-bottom: 8px;
   border-bottom: 3px double var(--rule-strong);
 }
 
@@ -344,8 +344,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .kpi-band {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 11px;
-  margin-bottom: 11px;
+  gap: 10px;
+  margin-bottom: 8px;
 }
 
 .kpi-tile {
@@ -353,11 +353,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   border: 1px solid var(--rule);
   border-top: 3px solid var(--forest);
   border-radius: var(--radius-sm);
-  padding: 10px 13px;
+  padding: 8px 12px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 3px;
+  justify-content: flex-start;
+  gap: 2px;
 }
 
 .kpi-tile.tone-rust {
@@ -389,12 +389,30 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 .kpi-value {
   font-family: var(--font-serif);
-  font-size: 1.92rem;
+  font-size: 2.18rem;
   font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.08;
+  letter-spacing: -0.028em;
+  line-height: 1.04;
   color: var(--ink);
   font-variant-numeric: tabular-nums lining-nums;
+}
+
+.kpi-value .cents {
+  font-size: 0.6em;
+  font-weight: 600;
+  color: var(--ink-mid);
+}
+
+.kpi-value.is-positive {
+  color: var(--forest);
+}
+
+.kpi-value.is-positive .cents {
+  color: var(--forest-light);
+}
+
+.kpi-value.is-negative {
+  color: var(--rust);
 }
 
 .kpi-foot {
@@ -404,6 +422,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   gap: 8px;
   font-size: 0.78rem;
   color: var(--ink-muted);
+  margin-top: auto;
 }
 
 .kpi-delta {
@@ -429,11 +448,182 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   color: var(--ink-mid);
 }
 
+/* Every-Dollar Allocation Strip */
+.allocation-strip {
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  padding: 6px 12px 8px;
+  margin-bottom: 8px;
+}
+
+.alloc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 5px;
+}
+
+.alloc-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.alloc-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.76rem;
+  color: var(--ink-mid);
+  font-variant-numeric: tabular-nums;
+}
+
+.alloc-legend strong {
+  color: var(--ink);
+}
+
+.alloc-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 4px;
+  vertical-align: -1px;
+}
+
+.alloc-bar {
+  display: flex;
+  height: 7px;
+  width: 100%;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--sheet-tint);
+  gap: 1px;
+}
+
+.alloc-bar span {
+  display: block;
+  height: 100%;
+}
+
+/* Can We Afford It? Decision Bar */
+.afford-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--brass);
+  border-radius: var(--radius-sm);
+  padding: 6px 12px;
+  margin-bottom: 8px;
+}
+
+.afford-inputs {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.afford-label {
+  font-family: var(--font-serif);
+  font-weight: 700;
+  font-size: 0.94rem;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.afford-prep {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.afford-money {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+  padding: 0 6px;
+  height: 28px;
+  font-weight: 700;
+}
+
+.afford-money input {
+  width: 58px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  text-align: right;
+  padding-left: 2px;
+}
+
+.afford-bar select {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.afford-verdict {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 2px;
+  font-size: 0.81rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.afford-verdict strong {
+  white-space: nowrap;
+}
+
+.afford-verdict.tone-good {
+  background: var(--sheet-sage);
+  color: var(--forest);
+}
+
+.afford-verdict.tone-warn {
+  background: var(--sheet-amber);
+  color: #845308;
+}
+
+.afford-verdict.tone-over {
+  background: var(--sheet-rust);
+  color: var(--rust);
+}
+
+.afford-verdict.tone-neutral {
+  background: var(--sheet-tint);
+  color: var(--ink-mid);
+}
+
+.afford-log {
+  flex-shrink: 0;
+}
+
 /* Ledger Sheets / Cards */
 .ledger-grid {
   display: grid;
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: 10px;
+  margin-bottom: 8px;
 }
 
 .ledger-grid.split-7-5 {
@@ -456,7 +646,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   background: var(--sheet);
   border: 1px solid var(--rule);
   border-radius: var(--radius-sm);
-  padding: 12px 15px;
+  padding: 9px 14px;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -467,8 +657,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
-  padding-bottom: 6px;
-  margin-bottom: 8px;
+  padding-bottom: 4px;
+  margin-bottom: 6px;
   border-bottom: 1px solid var(--rule);
 }
 
@@ -554,17 +744,33 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   display: inline-block;
 }
 
+.legend-callout {
+  display: none;
+  margin-left: auto;
+  font-size: 0.78rem;
+  color: var(--ink-mid);
+  background: var(--sheet-amber);
+  border: 1px solid #e4cca0;
+  border-radius: 2px;
+  padding: 1px 7px;
+  font-variant-numeric: tabular-nums;
+}
+
+.legend-callout strong {
+  color: #6f4204;
+}
+
 /* Progress Bars (Budgets & Goals) */
 .meter-list {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 4px;
 }
 
 .meter-row {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 
 .meter-top {
@@ -607,8 +813,19 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   font-weight: 700;
 }
 
+.meter-figs .over-badge {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 2px;
+  background: var(--sheet-rust);
+  color: var(--rust);
+  font-weight: 700;
+  font-size: 0.74rem;
+}
+
 .meter-track {
-  height: 8px;
+  height: 7px;
   background: var(--sheet-tint);
   border-radius: 2px;
   overflow: hidden;
@@ -666,11 +883,20 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 .ledger-table.is-compact td {
-  padding: 5px 7px;
+  padding: 4px 7px;
+}
+
+.ledger-table.is-compact .payee-main {
+  line-height: 1.22;
 }
 
 .ledger-table.is-compact .payee-note {
-  display: none;
+  font-size: 0.72rem;
+  line-height: 1.2;
+  max-width: 245px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ledger-table tbody tr:hover {
@@ -754,7 +980,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 6px 2px;
+  padding: 4px 2px;
   border-bottom: 1px solid var(--rule);
 }
 
@@ -845,20 +1071,41 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   min-width: 160px;
 }
 
+.ledger-table.tx-register td {
+  padding: 6.5px 8px;
+}
+
+.ledger-table.tx-register .payee-main {
+  line-height: 1.24;
+}
+
+.ledger-table.tx-register .payee-note {
+  line-height: 1.22;
+}
+
 .summary-strip {
   display: flex;
   flex-wrap: wrap;
-  gap: 18px;
-  padding: 9px 14px;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
   background: var(--sheet-tint);
   border: 1px solid var(--rule);
   border-radius: var(--radius-sm);
-  margin-bottom: 12px;
-  font-size: 0.84rem;
+  margin-bottom: 10px;
+  font-size: 0.86rem;
+}
+
+.summary-sep {
+  padding-left: 14px;
+  border-left: 1px solid var(--rule-strong);
 }
 
 .summary-strip strong {
+  font-family: var(--font-serif);
+  font-size: 0.98rem;
   font-variant-numeric: tabular-nums;
+  margin-left: 3px;
 }
 
 /* Budgets Editor Cards */
@@ -1051,11 +1298,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
 .insight-item {
-  padding: 9px 11px;
+  padding: 10px 12px;
   background: var(--sheet-tint);
   border-left: 3px solid var(--forest);
   border-radius: 2px;
@@ -1273,15 +1520,22 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media (max-width: 780px) {
   .masthead-inner {
     height: auto;
-    padding: 10px 14px;
+    padding: 8px 12px;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 7px;
   }
   .primary-nav {
     display: none;
   }
+  .brand-text {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 8px;
+  }
   .brand-sub {
-    display: none;
+    display: inline;
+    font-size: 0.68rem;
+    color: #d6e2dc;
   }
   .masthead-controls {
     width: 100%;
@@ -1294,19 +1548,26 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .month-picker select {
     flex: 1;
     text-align: center;
+    font-size: 0.9rem;
   }
   .workspace {
-    padding: 9px 11px 74px;
+    padding: 8px 11px 74px;
   }
   .page-header {
     flex-direction: column;
     align-items: flex-start;
-    gap: 5px;
-    padding-bottom: 6px;
+    gap: 4px;
+    padding-bottom: 5px;
     margin-bottom: 8px;
   }
+  .page-kicker {
+    font-size: 0.67rem;
+    letter-spacing: 0.05em;
+    line-height: 1.25;
+  }
   .page-title {
-    font-size: 1.32rem;
+    font-size: 1.3rem;
+    line-height: 1.12;
   }
   .page-actions .hide-sm {
     display: none;
@@ -1314,27 +1575,96 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .kpi-band {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 7px;
-    margin-bottom: 9px;
+    margin-bottom: 8px;
   }
   .kpi-tile {
     padding: 8px 10px;
     gap: 2px;
   }
+  .kpi-head {
+    gap: 4px;
+  }
+  .kpi-head svg {
+    width: 42px;
+    height: 16px;
+    flex-shrink: 0;
+  }
+  .kpi-label {
+    font-size: 0.72rem;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
   .kpi-value {
-    font-size: 1.36rem;
+    font-size: 1.48rem;
   }
   .kpi-foot {
     flex-direction: column;
     align-items: flex-start;
-    gap: 2px;
-    font-size: 0.74rem;
+    gap: 3px;
+    font-size: 0.77rem;
+    color: var(--ink-mid);
+  }
+  .kpi-delta {
+    font-size: 0.73rem;
+  }
+  .sheet-sub {
+    font-size: 0.79rem;
+    color: var(--ink-mid);
   }
   .ledger-grid {
-    gap: 9px;
-    margin-bottom: 9px;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .allocation-strip {
+    padding: 5px 10px 6px;
+    margin-bottom: 7px;
+  }
+  .alloc-head {
+    gap: 2px;
+    margin-bottom: 4px;
+  }
+  .alloc-legend {
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+    gap: 1px 12px;
+    font-size: 0.72rem;
+  }
+  .afford-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
+    padding: 9px 10px;
+  }
+  .afford-inputs {
+    flex-wrap: wrap;
+  }
+  .afford-bar select {
+    flex: 1;
+    min-width: 130px;
+  }
+  .afford-verdict {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
   }
   .sheet {
     padding: 10px 11px;
+  }
+  .chart-bar-val,
+  .chart-mid-tick,
+  .chart-surplus-pill {
+    display: none;
+  }
+  .legend-callout {
+    display: inline-block;
+  }
+  .chart-legend {
+    gap: 9px;
+    font-size: 0.78rem;
+    margin-top: 4px;
+  }
+  .meter-list {
+    gap: 7px;
   }
   .form-grid {
     grid-template-columns: 1fr;
@@ -1355,20 +1685,20 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     z-index: 50;
     background: var(--forest-deep);
     border-top: 2px solid var(--brass);
-    padding: 5px 2px 6px;
+    padding: 6px 2px 7px;
   }
   .mobile-nav a {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 2px;
-    color: #b7c8bf;
-    font-size: 0.66rem;
+    color: #d0ddd6;
+    font-size: 0.72rem;
     font-weight: 600;
     padding: 3px 2px;
   }
   .mobile-nav a.is-active {
-    color: #fdfbf6;
+    color: #ffffff;
   }
   .mobile-nav a.is-active svg {
     color: var(--brass);

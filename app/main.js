@@ -12,13 +12,6 @@ import {
 import { renderDashboard } from './dashboard.js';
 import { escapeHtml, formatMonthLabel } from './format.js';
 
-const ROUTES = ['dashboard', 'transactions', 'budgets', 'bills', 'goals', 'reports'];
-
-let state = loadStore();
-let activeMonth = DEFAULT_MONTH;
-let activeRoute = 'dashboard';
-let toastTimer = null;
-
 export function startApp() {
   populateMonthPicker();
   bindChromeEvents();
@@ -87,12 +80,15 @@ export async function renderActiveRoute() {
   }
 }
 
-export function openTransactionModal(txId) {
+export function openTransactionModal(txId, prefill = null) {
   const existing = txId ? state.transactions.find((t) => t.id === txId) : null;
   const defaultDate = existing ? existing.date : `${activeMonth}-${String(Math.min(TODAY_DAY, 28)).padStart(2, '0')}`;
   const expenseCats = CATEGORIES.filter((c) => c.id !== 'income');
-  const currentType = existing ? existing.type : 'expense';
-  const currentCat = existing ? existing.category : 'groceries';
+  const currentType = existing ? existing.type : (prefill?.type || 'expense');
+  const currentCat = existing ? existing.category : (prefill?.category || 'groceries');
+  const initialAmount = existing
+    ? existing.amount.toFixed(2)
+    : (prefill && Number(prefill.amount) > 0 ? Number(prefill.amount).toFixed(2) : '');
 
   openModal(existing ? 'Edit Transaction' : 'Record Transaction', `
     <form id="tx-modal-form">
@@ -114,7 +110,7 @@ export function openTransactionModal(txId) {
         </div>
         <div class="form-field">
           <label for="txf-amount">Amount (USD)</label>
-          <input id="txf-amount" name="amount" type="number" step="0.01" min="0.01" value="${existing ? existing.amount.toFixed(2) : ''}" required placeholder="0.00">
+          <input id="txf-amount" name="amount" type="number" step="0.01" min="0.01" value="${initialAmount}" required placeholder="0.00">
         </div>
         <div class="form-field">
           <label for="txf-member">Household Member</label>
@@ -296,5 +292,11 @@ function bindChartTooltips() {
     tip.style.top = `${y}px`;
   });
 }
+
+const ROUTES = ['dashboard', 'transactions', 'budgets', 'bills', 'goals', 'reports'];
+let state = loadStore();
+let activeMonth = DEFAULT_MONTH;
+let activeRoute = 'dashboard';
+let toastTimer = null;
 
 startApp();

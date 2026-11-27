@@ -2,6 +2,7 @@ import {
   MONTHS,
   getCategoryBreakdown,
   getMonthSummary,
+  getMonthTransactions,
   getSixMonthSeries,
   resetStore,
 } from './data.js';
@@ -13,6 +14,7 @@ export function renderReports(container, ctx) {
   const summary = getMonthSummary(state, monthKey);
   const series = getSixMonthSeries(state);
   const breakdown = getCategoryBreakdown(state, monthKey);
+  const monthTxs = getMonthTransactions(state, monthKey).filter((t) => t.type === 'expense');
   const idx = MONTHS.indexOf(monthKey);
   const prevSummary = idx > 0 ? getMonthSummary(state, MONTHS[idx - 1]) : null;
 
@@ -23,6 +25,9 @@ export function renderReports(container, ctx) {
   const runwayMonths = avgSpend > 0 ? emergencySaved / avgSpend : 0;
 
   const overCats = breakdown.filter((c) => c.limit > 0 && c.spent > c.limit);
+  const topOverTx = overCats.length
+    ? monthTxs.filter((t) => t.category === overCats[0].id).sort((a, b) => b.amount - a.amount)[0]
+    : null;
   const topCat = breakdown[0];
   const recurringMonthly = state.bills.reduce((s, b) => s + b.amount, 0);
 
@@ -35,12 +40,12 @@ export function renderReports(container, ctx) {
   container.innerHTML = `
     <div class="page-header">
       <div>
-        <p class="page-kicker">Household Financial Statement &amp; 6-Month Archive</p>
-        <h1 class="page-title">${escapeHtml(formatMonthLabel(monthKey, true))} Report</h1>
+        <p class="page-kicker">Alvarez-Kim 6-Month Household Statement &middot; ${escapeHtml(state.household.location)}</p>
+        <h1 class="page-title">${escapeHtml(formatMonthLabel(monthKey, true))} Family Financial Report</h1>
       </div>
       <div class="page-actions">
         <button type="button" class="btn" id="print-report-btn">Print Statement</button>
-        <button type="button" class="btn btn-danger" id="reset-demo-btn">Reset Demo Data</button>
+        <button type="button" class="btn btn-danger" id="reset-demo-btn">Reset Ledger</button>
       </div>
     </div>
 
@@ -140,21 +145,21 @@ export function renderReports(container, ctx) {
           ${overCats.length > 0 ? `
             <li class="insight-item warn">
               <strong>Over-Budget Alert: ${escapeHtml(overCats.map((c) => c.name).join(', '))}</strong>
-              ${overCats.map((c) => `${escapeHtml(c.name)} is ${formatUSD(Math.abs(c.remaining))} over its ${formatWholeUSD(c.limit)} cap.`).join(' ')}
+              ${overCats.map((c) => `${escapeHtml(c.name)} is ${formatUSD(Math.abs(c.remaining))} over its ${formatWholeUSD(c.limit)} cap`).join('; ')}${topOverTx ? ` — led by ${escapeHtml(topOverTx.payee)} (${formatUSD(topOverTx.amount)}).` : '.'}
             </li>
           ` : `
             <li class="insight-item">
-              <strong>Every Category Within Limit</strong>
-              All ${breakdown.length} envelopes remain under cap with ${formatUSD(summary.budgetRemaining)} left.
+              <strong>Every Envelope Within Limit</strong>
+              Elena &amp; Daniel kept all ${breakdown.length} categories under cap with ${formatUSD(summary.budgetRemaining)} left.
             </li>
           `}
           <li class="insight-item">
             <strong>Largest Category: ${escapeHtml(topCat ? topCat.name : 'Housing')}</strong>
-            Accounts for ${formatPercent(topCat ? topCat.share : 0, 1)} (${formatWholeUSD(topCat ? topCat.spent : 0)}) of total monthly spending.
+            Accounts for ${formatPercent(topCat ? topCat.share : 0, 1)} (${formatWholeUSD(topCat ? topCat.spent : 0)}) of ${escapeHtml(formatMonthLabel(monthKey))} spending.
           </li>
           <li class="insight-item">
-            <strong>Annualized Savings Pace</strong>
-            At ${formatMonthLabel(monthKey)}&rsquo;s rate (${formatPercent(summary.savingsRate, 1)}), your household saves ~${formatWholeUSD(summary.net * 12)} per year.
+            <strong>Annualized Family Savings Pace</strong>
+            At ${formatMonthLabel(monthKey)}&rsquo;s ${formatPercent(summary.savingsRate, 1)} rate, Elena &amp; Daniel save ~${formatWholeUSD(summary.net * 12)}/yr.
           </li>
           ${prevSummary ? `
             <li class="insight-item ${summary.expenses > prevSummary.expenses ? 'warn' : ''}">
@@ -195,7 +200,7 @@ export function bindReportsEvents(container, ctx) {
   container.querySelector('#reset-demo-btn')?.addEventListener('click', () => {
     const fresh = resetStore();
     ctx.replaceState(fresh);
-    ctx.notify('Restored original Alvarez-Kim household demo ledger');
+    ctx.notify('Restored Alvarez-Kim baseline household ledger');
     ctx.rerender();
   });
 

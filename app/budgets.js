@@ -22,12 +22,17 @@ export function renderBudgets(container, ctx) {
   const allocatedPct = summary.income > 0 ? summary.totalBudget / summary.income : 0;
   const unallocated = summary.income - summary.totalBudget;
   const overCats = breakdown.filter((c) => c.limit > 0 && c.spent > c.limit);
+  const orderedCards = [...breakdown].sort((a, b) => {
+    const aOver = a.limit > 0 && a.spent > a.limit ? 1 : 0;
+    const bOver = b.limit > 0 && b.spent > b.limit ? 1 : 0;
+    return aOver !== bOver ? bOver - aOver : b.spent - a.spent;
+  });
 
   container.innerHTML = `
     <div class="page-header">
       <div>
-        <p class="page-kicker">Monthly Envelope Plan</p>
-        <h1 class="page-title">${escapeHtml(formatMonthLabel(monthKey, true))} Category Budgets</h1>
+        <p class="page-kicker">Alvarez-Kim Monthly Envelopes &middot; ${escapeHtml(state.household.location)}</p>
+        <h1 class="page-title">Elena &amp; Daniel&rsquo;s ${escapeHtml(formatMonthLabel(monthKey, true))} Budgets</h1>
       </div>
       <div class="page-actions">
         ${hasPrev ? `<button type="button" class="btn" id="copy-prev-budgets">Copy ${escapeHtml(formatMonthLabel(MONTHS[monthIdx - 1]))} Limits</button>` : ''}
@@ -109,7 +114,7 @@ export function renderBudgets(container, ctx) {
     </section>
 
     <section class="budget-grid" aria-label="Editable category budgets">
-      ${breakdown.map((cat) => {
+      ${orderedCards.map((cat) => {
         const pctWidth = Math.min(100, Math.round(cat.pct * 100));
         const statusClass = cat.pct > 1 ? 'over' : (cat.group !== 'Fixed' && cat.pct >= 0.9) ? 'warn' : '';
         const badge = cat.pct > 1

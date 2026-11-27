@@ -7,7 +7,22 @@ import {
 } from './data.js';
 import { escapeHtml, formatMonthLabel, formatPercent, formatWholeUSD } from './format.js';
 
-let sharedPoolAmount = 5400;
+export function calculateFairShareSplit(poolAmount) {
+  const elenaIncome = MEMBERS.find((m) => m.id === 'Elena')?.monthlyNet || 5280;
+  const danielIncome = MEMBERS.find((m) => m.id === 'Daniel')?.monthlyNet || 4140;
+  const combinedNet = elenaIncome + danielIncome;
+  const elenaShare = elenaIncome / combinedNet;
+  const danielShare = danielIncome / combinedNet;
+  return {
+    elenaIncome,
+    danielIncome,
+    combinedNet,
+    elenaShare,
+    danielShare,
+    elenaDue: poolAmount * elenaShare,
+    danielDue: poolAmount * danielShare,
+  };
+}
 
 export function renderGoals(container, ctx) {
   const { state, monthKey } = ctx;
@@ -16,18 +31,13 @@ export function renderGoals(container, ctx) {
   const totalTarget = state.goals.reduce((s, g) => s + g.target, 0);
   const monthlyPlan = state.goals.reduce((s, g) => s + g.monthlyPlan, 0);
   const overallPct = totalTarget > 0 ? totalSaved / totalTarget : 0;
-
-  const elenaIncome = MEMBERS.find((m) => m.id === 'Elena')?.monthlyNet || 5280;
-  const danielIncome = MEMBERS.find((m) => m.id === 'Daniel')?.monthlyNet || 4140;
-  const combinedNet = elenaIncome + danielIncome;
-  const elenaShare = elenaIncome / combinedNet;
-  const danielShare = danielIncome / combinedNet;
+  const { elenaIncome, danielIncome, combinedNet, elenaShare, danielShare } = calculateFairShareSplit(sharedPoolAmount);
 
   container.innerHTML = `
     <div class="page-header">
       <div>
-        <p class="page-kicker">Dedicated Reserve Funds</p>
-        <h1 class="page-title">Household Savings Goals</h1>
+        <p class="page-kicker">Alvarez-Kim Reserve Funds &middot; Elena, Daniel, Maya &amp; Leo</p>
+        <h1 class="page-title">Family Savings Goals</h1>
       </div>
       <div class="page-actions">
         <button type="button" class="btn btn-primary" id="add-goal-btn">+ New Savings Goal</button>
@@ -254,3 +264,5 @@ export function bindGoalsEvents(container, ctx) {
     ctx.rerender();
   });
 }
+
+let sharedPoolAmount = 5400;

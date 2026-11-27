@@ -9,8 +9,6 @@ import {
 } from './data.js';
 import { escapeHtml, formatMonthLabel, formatPercent, formatUSD } from './format.js';
 
-let billFilter = 'all';
-
 export function renderBills(container, ctx) {
   const { state, monthKey } = ctx;
   const catMap = getCategoryMap();
@@ -68,8 +66,8 @@ export function renderBills(container, ctx) {
   container.innerHTML = `
     <div class="page-header">
       <div>
-        <p class="page-kicker">Recurring Household Commitments</p>
-        <h1 class="page-title">${escapeHtml(formatMonthLabel(monthKey, true))} Bills &amp; Autopay</h1>
+        <p class="page-kicker">Alvarez-Kim Recurring Commitments &middot; ${escapeHtml(state.household.location)}</p>
+        <h1 class="page-title">${escapeHtml(formatMonthLabel(monthKey, true))} Family Bills &amp; Autopay</h1>
       </div>
       <div class="page-actions">
         <button type="button" class="btn btn-primary" id="add-bill-btn">+ Add Recurring Bill</button>
@@ -166,6 +164,8 @@ function daySuffix(d) {
   if (d % 10 === 3) return 'rd';
   return 'th';
 }
+
+let billFilter = 'all';
 
 export function openAddBillModal(ctx) {
   const expenseCats = CATEGORIES.filter((c) => c.id !== 'income');

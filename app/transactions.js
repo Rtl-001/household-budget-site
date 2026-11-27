@@ -13,14 +13,6 @@ import {
   transactionsToCsv,
 } from './format.js';
 
-const filters = {
-  query: '',
-  category: 'all',
-  type: 'all',
-  member: 'all',
-  sort: 'date-desc',
-};
-
 export function renderTransactions(container, ctx) {
   const { state, monthKey } = ctx;
   const catMap = getCategoryMap();
@@ -38,8 +30,8 @@ export function renderTransactions(container, ctx) {
   container.innerHTML = `
     <div class="page-header">
       <div>
-        <p class="page-kicker">Household Cashflow Register</p>
-        <h1 class="page-title">${escapeHtml(formatMonthLabel(monthKey, true))} Transactions</h1>
+        <p class="page-kicker">Alvarez-Kim Cashflow Register &middot; ${escapeHtml(state.household.location)}</p>
+        <h1 class="page-title">Elena &amp; Daniel&rsquo;s ${escapeHtml(formatMonthLabel(monthKey, true))} Transactions</h1>
       </div>
       <div class="page-actions">
         <button type="button" class="btn" id="export-csv-btn">Export CSV</button>
@@ -48,7 +40,7 @@ export function renderTransactions(container, ctx) {
     </div>
 
     <div class="filter-bar" role="search" aria-label="Filter transactions">
-      <input type="search" id="tx-search" placeholder="Search payee or note..." value="${escapeHtml(filters.query)}" aria-label="Search transactions">
+      <input type="search" id="tx-search" placeholder="Search merchant, family member, or memo..." value="${escapeHtml(filters.query)}" aria-label="Search transactions">
       <select id="tx-category" aria-label="Filter by category">
         <option value="all">All Categories</option>
         ${CATEGORIES.map((c) => `<option value="${c.id}" ${filters.category === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
@@ -73,9 +65,9 @@ export function renderTransactions(container, ctx) {
 
     <div class="summary-strip" aria-label="Filtered totals">
       <span>Showing <strong>${filtered.length}</strong> of ${allMonthTxs.length} entries</span>
-      <span>Inflow: <strong class="amt-income">${formatUSD(inflow)}</strong></span>
-      <span>Outflow: <strong>${formatUSD(outflow)}</strong></span>
-      <span>Net: <strong class="${net >= 0 ? 'amt-income' : 'amt-expense'}">${formatSignedUSD(net)}</strong></span>
+      <span class="summary-sep">Inflow <strong class="amt-income">${formatUSD(inflow)}</strong></span>
+      <span class="summary-sep">Outflow <strong>${formatUSD(outflow)}</strong></span>
+      <span class="summary-sep">Net Surplus <strong class="${net >= 0 ? 'amt-income' : 'amt-expense'}">${formatSignedUSD(net)}</strong></span>
     </div>
 
     <section class="sheet">
@@ -85,7 +77,7 @@ export function renderTransactions(container, ctx) {
             No transactions match your current filters in ${escapeHtml(formatMonthLabel(monthKey, true))}.
           </div>
         ` : `
-          <table class="ledger-table">
+          <table class="ledger-table tx-register">
             <thead>
               <tr>
                 <th>Date</th>
@@ -150,6 +142,14 @@ export function filterTransactions(rows) {
 function hasActiveFilter() {
   return filters.query !== '' || filters.category !== 'all' || filters.type !== 'all' || filters.member !== 'all' || filters.sort !== 'date-desc';
 }
+
+const filters = {
+  query: '',
+  category: 'all',
+  type: 'all',
+  member: 'all',
+  sort: 'date-desc',
+};
 
 export function bindTransactionsEvents(container, ctx, filtered, catMap) {
   const search = container.querySelector('#tx-search');
