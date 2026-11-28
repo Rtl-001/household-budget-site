@@ -1,12 +1,6 @@
-import {
-  MONTHS,
-  getCategoryBreakdown,
-  getMonthSummary,
-  getMonthTransactions,
-  getSixMonthSeries,
-  resetStore,
-} from './data.js';
-import { renderCategoryDonutChart, renderSavingsRateChart } from './charts.js';
+import { MONTHS, getCategoryBreakdown, getMonthSummary, getMonthTransactions, getSixMonthSeries } from './data.js';
+import { resetStore } from './store-ops.js';
+import { renderCategoryDonutChart, renderSavingsRateChart } from './charts-extra.js';
 import { escapeHtml, formatMonthLabel, formatPercent, formatSignedUSD, formatUSD, formatWholeUSD } from './format.js';
 
 export function renderReports(container, ctx) {

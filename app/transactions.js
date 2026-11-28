@@ -10,7 +10,6 @@ import {
   formatShortDate,
   formatSignedUSD,
   formatUSD,
-  transactionsToCsv,
 } from './format.js';
 
 export function renderTransactions(container, ctx) {
@@ -213,4 +212,18 @@ export function bindTransactionsEvents(container, ctx, filtered, catMap) {
     URL.revokeObjectURL(url);
     ctx.notify(`Exported ${filtered.length} transactions to CSV`);
   });
+}
+
+function transactionsToCsv(rows, categoryMap) {
+  const esc = (cell) => {
+    const str = String(cell ?? '');
+    return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+  };
+  const lines = ['Date,Payee,Category,Type,Member,Amount (USD),Notes'];
+  for (const tx of rows) {
+    const cat = categoryMap[tx.category]?.name || tx.category;
+    const amt = tx.type === 'income' ? tx.amount.toFixed(2) : (-tx.amount).toFixed(2);
+    lines.push([tx.date, tx.payee, cat, tx.type, tx.member, amt, tx.note || ''].map(esc).join(','));
+  }
+  return lines.join('\n');
 }

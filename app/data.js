@@ -1,13 +1,7 @@
 export function getEveryDollarAllocation(state, monthKey) {
-  const summary = getMonthSummary(state, monthKey);
-  const plannedGoals = state.goals.reduce((sum, g) => sum + g.monthlyPlan, 0);
-  const income = summary.income;
-  const spent = summary.expenses;
-  const billsDue = summary.unpaidBills;
-  const availableAfterBills = Math.max(0, income - spent - billsDue);
-  const goalTransfers = Math.min(plannedGoals, availableAfterBills);
-  const freeBuffer = Math.max(0, availableAfterBills - goalTransfers);
-  const accounted = spent + billsDue + goalTransfers + freeBuffer;
+  const s = getMonthSummary(state, monthKey);
+  const { income, expenses: spent, unpaidBills: billsDue, goalTransfers, plannedGoals, safeToSpend } = s;
+  const accounted = roundCents(spent + billsDue + goalTransfers + safeToSpend);
   const denom = Math.max(1, income, accounted);
   return {
     income,
@@ -15,34 +9,29 @@ export function getEveryDollarAllocation(state, monthKey) {
     billsDue,
     goalTransfers,
     plannedGoals,
-    freeBuffer,
+    safeToSpend,
+    freeBuffer: safeToSpend,
     accounted,
-    shortfall: Math.max(0, spent + billsDue - income),
+    shortfall: roundCents(Math.max(0, spent + billsDue - income)),
     pcts: {
       spent: (spent / denom) * 100,
       billsDue: (billsDue / denom) * 100,
       goalTransfers: (goalTransfers / denom) * 100,
-      freeBuffer: (freeBuffer / denom) * 100,
+      safeToSpend: (safeToSpend / denom) * 100,
     },
   };
 }
 
 export function getHouseholdBalances(state, monthKey) {
-  const summary = getMonthSummary(state, monthKey);
-  const opening = state.household?.checkingOpening ?? 3856.00;
-  const reservesTotal = state.goals.reduce((s, g) => s + g.saved, 0);
-  const checkingBalance = Math.max(0, opening + summary.net);
-  const totalBalance = checkingBalance + reservesTotal;
+  const s = getMonthSummary(state, monthKey);
+  const opening = state.household?.checkingOpening ?? 3856;
+  const reservesTotal = roundCents(state.goals.reduce((acc, g) => acc + g.saved, 0));
+  const checkingBalance = roundCents(Math.max(0, opening + s.net));
+  const totalBalance = roundCents(checkingBalance + reservesTotal);
   const [y, m] = monthKey.split('-').map(Number);
   const daysInMonth = new Date(y, m, 0).getDate();
   const daysLeft = monthKey === DEFAULT_MONTH ? Math.max(1, daysInMonth - TODAY_DAY) : 0;
-  return {
-    checkingBalance,
-    reservesTotal,
-    totalBalance,
-    daysLeft,
-    daysInMonth,
-  };
+  return { checkingBalance, reservesTotal, totalBalance, daysLeft, daysInMonth };
 }
 
 export function getMonthSummary(state, monthKey) {
@@ -56,23 +45,27 @@ export function getMonthSummary(state, monthKey) {
   for (const cat of CATEGORIES) {
     if (cat.id !== 'income') byCategory[cat.id] = 0;
   }
-
-  for (const tx of txs) {
-    if (tx.type === 'income') {
-      income += tx.amount;
+  for (const row of txs) {
+    if (row.type === 'income') {
+      income = roundCents(income + row.amount);
     } else {
-      expenses += tx.amount;
-      byCategory[tx.category] = (byCategory[tx.category] || 0) + tx.amount;
-      byMember[tx.member] = (byMember[tx.member] || 0) + tx.amount;
+      expenses = roundCents(expenses + row.amount);
+      byCategory[row.category] = roundCents((byCategory[row.category] || 0) + row.amount);
+      byMember[row.member] = roundCents((byMember[row.member] || 0) + row.amount);
     }
   }
 
-  const totalBudget = Object.values(budgets).reduce((sum, v) => sum + v, 0);
-  const net = income - expenses;
+  const totalBudget = roundCents(Object.values(budgets).reduce((acc, v) => acc + v, 0));
+  const net = roundCents(income - expenses);
   const savingsRate = income > 0 ? net / income : 0;
-  const unpaidBills = state.bills
-    .filter((b) => !b.paidMonths.includes(monthKey))
-    .reduce((sum, b) => sum + b.amount, 0);
+  const unpaidBills = roundCents(
+    state.bills.filter((b) => !b.paidMonths.includes(monthKey)).reduce((acc, b) => acc + b.amount, 0)
+  );
+  const plannedGoals = roundCents(state.goals.reduce((acc, g) => acc + g.monthlyPlan, 0));
+  const availableAfterBills = roundCents(Math.max(0, net - unpaidBills));
+  const goalTransfers = roundCents(Math.min(plannedGoals, availableAfterBills));
+  const safeToSpend = roundCents(Math.max(0, availableAfterBills - goalTransfers));
+  const projectedExpenses = roundCents(expenses + unpaidBills);
 
   return {
     monthKey,
@@ -81,13 +74,61 @@ export function getMonthSummary(state, monthKey) {
     net,
     savingsRate,
     totalBudget,
-    budgetRemaining: totalBudget - expenses,
+    budgetRemaining: roundCents(totalBudget - expenses),
     unpaidBills,
-    safeToSpend: Math.max(0, net - unpaidBills),
+    projectedExpenses,
+    projectedBudgetRemaining: roundCents(totalBudget - projectedExpenses),
+    plannedGoals,
+    goalTransfers,
+    safeToSpend,
     byCategory,
     byMember,
     txCount: txs.length,
   };
+}
+
+export function getCategoryBreakdown(state, monthKey) {
+  const summary = getMonthSummary(state, monthKey);
+  const budgets = getMonthBudgets(state, monthKey);
+  const pendingByCat = {};
+
+  for (const b of state.bills) {
+    if (!b.paidMonths.includes(monthKey)) {
+      pendingByCat[b.category] = roundCents((pendingByCat[b.category] || 0) + b.amount);
+    }
+  }
+
+  return CATEGORIES
+    .filter((c) => c.id !== 'income')
+    .map((cat) => {
+      const spent = roundCents(summary.byCategory[cat.id] || 0);
+      const pendingBills = roundCents(pendingByCat[cat.id] || 0);
+      const projected = roundCents(spent + pendingBills);
+      const limit = budgets[cat.id] || 0;
+      const remaining = roundCents(limit - spent);
+      const projectedRemaining = roundCents(limit - projected);
+      const pct = limit > 0 ? spent / limit : 0;
+      const projectedPct = limit > 0 ? projected / limit : 0;
+      const isPostedOver = limit > 0 && spent > limit;
+      const isProjectedOver = !isPostedOver && limit > 0 && projected > limit;
+      const status = isPostedOver ? 'over' : isProjectedOver ? 'proj-over' : (cat.group !== 'Fixed' && pct >= 0.9) ? 'warn' : 'ok';
+      return {
+        ...cat,
+        spent,
+        pendingBills,
+        projected,
+        limit,
+        remaining,
+        projectedRemaining,
+        pct,
+        projectedPct,
+        isPostedOver,
+        isProjectedOver,
+        status,
+        share: summary.expenses > 0 ? spent / summary.expenses : 0,
+      };
+    })
+    .sort((a, b) => b.spent - a.spent);
 }
 
 export function getCategoryMap() {
@@ -96,7 +137,7 @@ export function getCategoryMap() {
 
 export function getMonthTransactions(state, monthKey) {
   return state.transactions
-    .filter((tx) => tx.date.startsWith(monthKey))
+    .filter((row) => row.date.startsWith(monthKey))
     .sort((a, b) => (b.date !== a.date ? b.date.localeCompare(a.date) : b.id.localeCompare(a.id)));
 }
 
@@ -108,29 +149,11 @@ export function getSixMonthSeries(state) {
   return MONTHS.map((monthKey) => getMonthSummary(state, monthKey));
 }
 
-export function getCategoryBreakdown(state, monthKey) {
-  const summary = getMonthSummary(state, monthKey);
-  const budgets = getMonthBudgets(state, monthKey);
-  return CATEGORIES
-    .filter((c) => c.id !== 'income')
-    .map((cat) => {
-      const spent = summary.byCategory[cat.id] || 0;
-      const limit = budgets[cat.id] || 0;
-      const pct = limit > 0 ? spent / limit : 0;
-      return {
-        ...cat,
-        spent,
-        limit,
-        remaining: limit - spent,
-        pct,
-        share: summary.expenses > 0 ? spent / summary.expenses : 0,
-      };
-    })
-    .sort((a, b) => b.spent - a.spent);
+export function roundCents(value) {
+  return Math.round((Number(value) || 0) * 100) / 100;
 }
 
 const STORAGE_KEY = 'hearthbook_alvarez_kim_v2';
-
 export const MONTHS = ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'];
 export const DEFAULT_MONTH = '2026-11';
 export const TODAY_DAY = 26;
@@ -153,6 +176,19 @@ export const CATEGORIES = [
   { id: 'income', name: 'Household Income', short: 'Income', color: '#1e5643', group: 'Income' },
 ];
 
+const bud = (housing, groceries, childcare, utilities, dining, transport, health, home) => (
+  { housing, groceries, childcare, utilities, dining, transport, health, home }
+);
+const txRows = (ym, rows) => rows.map(([id, d, payee, category, amount, member, note]) => (
+  { id: `t-${id}`, date: `${ym}-${d}`, payee, category, type: category === 'income' ? 'income' : 'expense', amount, member, note }
+));
+const billRow = (id, name, category, amount, dueDay, autopay, account, paidNov) => (
+  { id, name, category, amount, dueDay, autopay, account, paidMonths: paidNov ? [...MONTHS] : MONTHS.slice(0, 5) }
+);
+const goalRow = (id, name, purpose, saved, target, monthlyPlan, targetDate, accent) => (
+  { id, name, purpose, saved, target, monthlyPlan, targetDate, accent }
+);
+
 export function createSeedState() {
   return {
     household: {
@@ -160,125 +196,126 @@ export function createSeedState() {
       membersLine: 'Elena, Daniel, Maya (9) & Leo (6)',
       location: 'Portland, OR',
       targetSavingsRate: 0.25,
-      checkingOpening: 3856.00,
+      checkingOpening: 3856,
       referenceDay: TODAY_DAY,
     },
     budgets: {
-      '2026-06': { housing: 2450, groceries: 920, childcare: 880, utilities: 340, dining: 380, transport: 360, health: 260, home: 440 },
-      '2026-07': { housing: 2450, groceries: 950, childcare: 940, utilities: 370, dining: 400, transport: 380, health: 260, home: 480 },
-      '2026-08': { housing: 2450, groceries: 950, childcare: 940, utilities: 380, dining: 380, transport: 370, health: 260, home: 450 },
-      '2026-09': { housing: 2450, groceries: 940, childcare: 890, utilities: 350, dining: 360, transport: 360, health: 280, home: 440 },
-      '2026-10': { housing: 2450, groceries: 960, childcare: 890, utilities: 360, dining: 370, transport: 360, health: 280, home: 460 },
-      '2026-11': { housing: 2450, groceries: 980, childcare: 890, utilities: 390, dining: 360, transport: 360, health: 280, home: 460 },
+      '2026-06': bud(2450, 920, 880, 340, 380, 360, 260, 440),
+      '2026-07': bud(2450, 950, 940, 370, 400, 380, 260, 480),
+      '2026-08': bud(2450, 950, 940, 380, 380, 370, 260, 450),
+      '2026-09': bud(2450, 940, 890, 350, 360, 360, 280, 440),
+      '2026-10': bud(2450, 960, 890, 360, 370, 360, 280, 460),
+      '2026-11': bud(2450, 980, 890, 390, 360, 360, 280, 460),
     },
     transactions: [
-      // November 2026 (active month — rich daily detail)
-      { id: 't-1101', date: '2026-11-01', payee: 'Cascade Credit Union Mortgage', category: 'housing', type: 'expense', amount: 2385.00, member: 'Joint', note: 'Principal, interest & escrow' },
-      { id: 't-1102', date: '2026-11-01', payee: 'NW Structural Group Payroll', category: 'income', type: 'income', amount: 2640.00, member: 'Elena', note: 'Bi-monthly net paycheck' },
-      { id: 't-1103', date: '2026-11-01', payee: 'Willamette Pediatric Rehab', category: 'income', type: 'income', amount: 2070.00, member: 'Daniel', note: 'Bi-monthly net paycheck' },
-      { id: 't-1104', date: '2026-11-02', payee: 'Oak Creek Afterschool Care', category: 'childcare', type: 'expense', amount: 680.00, member: 'Joint', note: 'Maya & Leo November tuition' },
-      { id: 't-1105', date: '2026-11-03', payee: 'Trader Joe\'s Hawthorne', category: 'groceries', type: 'expense', amount: 184.40, member: 'Elena', note: 'Weekly pantry & produce' },
-      { id: 't-1106', date: '2026-11-04', payee: 'FiberNet Portland', category: 'utilities', type: 'expense', amount: 74.99, member: 'Joint', note: 'Gigabit home internet' },
-      { id: 't-1107', date: '2026-11-05', payee: 'TriMet Monthly Passes', category: 'transport', type: 'expense', amount: 112.00, member: 'Elena', note: 'Commuter rail & bus' },
-      { id: 't-1108', date: '2026-11-06', payee: 'Ken\'s Artisan Pizza', category: 'dining', type: 'expense', amount: 86.50, member: 'Joint', note: 'Friday family dinner' },
-      { id: 't-1109', date: '2026-11-08', payee: 'Portland Farmers Market', category: 'groceries', type: 'expense', amount: 94.25, member: 'Daniel', note: 'Apples, squash, bread & eggs' },
-      { id: 't-1110', date: '2026-11-09', payee: 'Portland General Electric', category: 'utilities', type: 'expense', amount: 148.60, member: 'Joint', note: 'Autumn heat & lighting' },
-      { id: 't-1111', date: '2026-11-10', payee: 'Cedar Mill Veterinary', category: 'health', type: 'expense', amount: 132.00, member: 'Elena', note: 'Miso annual checkup & vaccines' },
-      { id: 't-1112', date: '2026-11-11', payee: 'WinCo Bulk Groceries', category: 'groceries', type: 'expense', amount: 228.75, member: 'Joint', note: 'Dry goods, oats & dairy' },
-      { id: 't-1113', date: '2026-11-12', payee: 'Maple Street Music Lessons', category: 'childcare', type: 'expense', amount: 185.00, member: 'Joint', note: 'Maya piano & Leo rhythm class' },
-      { id: 't-1114', date: '2026-11-13', payee: 'Shell Station — Burnside', category: 'transport', type: 'expense', amount: 58.40, member: 'Daniel', note: 'Suburban wagon refuel' },
-      { id: 't-1115', date: '2026-11-14', payee: 'Powell\'s City of Books', category: 'home', type: 'expense', amount: 64.20, member: 'Elena', note: 'Kids chapter books & gift' },
-      { id: 't-1116', date: '2026-11-15', payee: 'NW Structural Group Payroll', category: 'income', type: 'income', amount: 2640.00, member: 'Elena', note: 'Bi-monthly net paycheck' },
-      { id: 't-1117', date: '2026-11-15', payee: 'Willamette Pediatric Rehab', category: 'income', type: 'income', amount: 2070.00, member: 'Daniel', note: 'Bi-monthly net paycheck' },
-      { id: 't-1118', date: '2026-11-16', payee: 'Heart Coffee Roasters', category: 'dining', type: 'expense', amount: 34.80, member: 'Daniel', note: 'Whole beans & pastries' },
-      { id: 't-1119', date: '2026-11-17', payee: 'New Seasons Market', category: 'groceries', type: 'expense', amount: 196.90, member: 'Elena', note: 'Mid-month groceries & lunchbox' },
-      { id: 't-1120', date: '2026-11-18', payee: 'Pacific Auto Insurance', category: 'transport', type: 'expense', amount: 138.00, member: 'Joint', note: 'Two-driver family policy' },
-      { id: 't-1121', date: '2026-11-19', payee: 'Rose City Dental Care', category: 'health', type: 'expense', amount: 96.50, member: 'Joint', note: 'Kids fluoride & copay' },
-      { id: 't-1122', date: '2026-11-20', payee: 'Laurelhurst Hardware', category: 'home', type: 'expense', amount: 118.45, member: 'Daniel', note: 'Weatherstripping & porch bulbs' },
-      { id: 't-1123', date: '2026-11-21', payee: 'Pho Oregon Family Supper', category: 'dining', type: 'expense', amount: 92.40, member: 'Joint', note: 'Saturday warm bowls' },
-      { id: 't-1124', date: '2026-11-22', payee: 'City of Portland Water', category: 'utilities', type: 'expense', amount: 98.20, member: 'Joint', note: 'Water & sewer monthly share' },
-      { id: 't-1125', date: '2026-11-23', payee: 'Trader Joe\'s #143 Hawthorne', category: 'groceries', type: 'expense', amount: 244.60, member: 'Joint', note: 'Thanksgiving turkey, produce & pantry' },
-      { id: 't-1126', date: '2026-11-24', payee: 'Lauretta Jean\'s & Coava', category: 'dining', type: 'expense', amount: 48.20, member: 'Elena', note: 'Thanksgiving pecan pie & coffee beans' },
-      { id: 't-1127', date: '2026-11-24', payee: 'REI Pearl District', category: 'home', type: 'expense', amount: 164.80, member: 'Joint', note: 'Leo\'s rain boots & Maya\'s wool socks' },
-      { id: 't-1128', date: '2026-11-25', payee: 'Bistro Marigold', category: 'dining', type: 'expense', amount: 134.50, member: 'Joint', note: 'Elena & Daniel 11th anniversary dinner' },
-      { id: 't-1129', date: '2026-11-25', payee: 'NW Structural Seismic Review', category: 'income', type: 'income', amount: 420.00, member: 'Elena', note: 'Laurelhurst bungalow permit review' },
-      { id: 't-1130', date: '2026-11-26', payee: 'Portland Parks — Buckman Pool', category: 'home', type: 'expense', amount: 54.00, member: 'Daniel', note: 'Maya & Leo winter swim lessons' },
-
-      // October 2026
-      { id: 't-1001', date: '2026-10-01', payee: 'NW Structural Group Payroll', category: 'income', type: 'income', amount: 5280.00, member: 'Elena', note: 'October bi-monthly net pay' },
-      { id: 't-1002', date: '2026-10-01', payee: 'Willamette Pediatric Rehab', category: 'income', type: 'income', amount: 4140.00, member: 'Daniel', note: 'October bi-monthly net pay' },
-      { id: 't-1003', date: '2026-10-01', payee: 'Cascade Credit Union Mortgage', category: 'housing', type: 'expense', amount: 2385.00, member: 'Joint', note: 'Principal, interest & escrow' },
-      { id: 't-1004', date: '2026-10-03', payee: 'Oak Creek Afterschool & Music', category: 'childcare', type: 'expense', amount: 865.00, member: 'Joint', note: 'Maya & Leo care + piano lessons' },
-      { id: 't-1005', date: '2026-10-09', payee: 'Trader Joe\'s & WinCo Markets', category: 'groceries', type: 'expense', amount: 912.30, member: 'Joint', note: 'Weekly produce, dairy & bulk staples' },
-      { id: 't-1006', date: '2026-10-12', payee: 'PGE, Portland Water & FiberNet', category: 'utilities', type: 'expense', amount: 342.80, member: 'Joint', note: 'Electric, water & gigabit fiber' },
-      { id: 't-1007', date: '2026-10-16', payee: 'Ken\'s Artisan & Heart Coffee', category: 'dining', type: 'expense', amount: 348.50, member: 'Joint', note: 'Friday pizza nights & espresso beans' },
-      { id: 't-1008', date: '2026-10-18', payee: 'Pacific Auto, Shell & TriMet', category: 'transport', type: 'expense', amount: 336.40, member: 'Joint', note: 'Family policy, commuter rail & fuel' },
-      { id: 't-1009', date: '2026-10-21', payee: 'Hawthorne Optical & Pharmacy', category: 'health', type: 'expense', amount: 214.00, member: 'Elena', note: 'Contacts refill & family flu shots' },
-      { id: 't-1010', date: '2026-10-27', payee: 'Laurelhurst Hardware & Pumpkins', category: 'home', type: 'expense', amount: 428.90, member: 'Daniel', note: 'Kids Halloween costumes, bulbs & mulch' },
-
-      // September 2026
-      { id: 't-0901', date: '2026-09-01', payee: 'NW Structural Group Payroll', category: 'income', type: 'income', amount: 5280.00, member: 'Elena', note: 'September net pay' },
-      { id: 't-0902', date: '2026-09-01', payee: 'Willamette Pediatric Rehab', category: 'income', type: 'income', amount: 4140.00, member: 'Daniel', note: 'September net pay' },
-      { id: 't-0903', date: '2026-09-01', payee: 'Cascade Credit Union Mortgage', category: 'housing', type: 'expense', amount: 2385.00, member: 'Joint', note: 'Principal, interest & escrow' },
-      { id: 't-0904', date: '2026-09-04', payee: 'Oak Creek Afterschool & Supplies', category: 'childcare', type: 'expense', amount: 918.00, member: 'Joint', note: 'Fall tuition + 4th/1st grade kits' },
-      { id: 't-0905', date: '2026-09-10', payee: 'New Seasons & Farmers Market', category: 'groceries', type: 'expense', amount: 886.20, member: 'Joint', note: 'Lunchbox snacks & late summer produce' },
-      { id: 't-0906', date: '2026-09-14', payee: 'PGE, Water & FiberNet', category: 'utilities', type: 'expense', amount: 318.40, member: 'Joint', note: 'Electric, water & fiber internet' },
-      { id: 't-0907', date: '2026-09-18', payee: 'Por Que No & Coava Coffee', category: 'dining', type: 'expense', amount: 324.00, member: 'Joint', note: 'Back-to-school tacos & morning coffee' },
-      { id: 't-0908', date: '2026-09-20', payee: 'Les Schwab Tires & TriMet', category: 'transport', type: 'expense', amount: 374.50, member: 'Daniel', note: 'Wagon tire rotation, passes & fuel' },
-      { id: 't-0909', date: '2026-09-22', payee: 'Sellwood Pediatrics & Copays', category: 'health', type: 'expense', amount: 195.00, member: 'Joint', note: 'Maya & Leo school physicals' },
-      { id: 't-0910', date: '2026-09-26', payee: 'Powell\'s & Nordstrom Rack', category: 'home', type: 'expense', amount: 412.60, member: 'Elena', note: 'Kids fall sneakers & rain jackets' },
-
-      // August 2026
-      { id: 't-0801', date: '2026-08-01', payee: 'NW Structural & Willamette PT', category: 'income', type: 'income', amount: 9420.00, member: 'Joint', note: 'Elena & Daniel August combined net' },
-      { id: 't-0802', date: '2026-08-01', payee: 'Cascade Credit Union Mortgage', category: 'housing', type: 'expense', amount: 2385.00, member: 'Joint', note: 'Principal, interest & escrow' },
-      { id: 't-0803', date: '2026-08-05', payee: 'OMSI Science & Swim Day Camp', category: 'childcare', type: 'expense', amount: 960.00, member: 'Joint', note: 'Maya & Leo two-week summer camp' },
-      { id: 't-0804', date: '2026-08-11', payee: 'Trader Joe\'s & PSU Farmers Market', category: 'groceries', type: 'expense', amount: 942.50, member: 'Joint', note: 'Hood strawberries, peaches & pantry' },
-      { id: 't-0805', date: '2026-08-14', payee: 'PGE Peak Summer & FiberNet', category: 'utilities', type: 'expense', amount: 392.00, member: 'Joint', note: 'August heatwave AC & home fiber' },
-      { id: 't-0806', date: '2026-08-19', payee: 'Salt & Straw & Hawthorne Carts', category: 'dining', type: 'expense', amount: 398.40, member: 'Joint', note: 'Summer patio suppers & cones' },
-      { id: 't-0807', date: '2026-08-22', payee: 'Pacific Auto & Coast Road Fuel', category: 'transport', type: 'expense', amount: 358.20, member: 'Daniel', note: 'Astoria weekend gas & insurance' },
-      { id: 't-0808', date: '2026-08-25', payee: 'Rose City Dental & Rx', category: 'health', type: 'expense', amount: 184.00, member: 'Joint', note: 'Cleanings & allergy meds' },
-      { id: 't-0809', date: '2026-08-28', payee: 'REI & Portland Nursery', category: 'home', type: 'expense', amount: 468.00, member: 'Joint', note: 'Camp lantern & backyard chairs' },
-
-      // July 2026
-      { id: 't-0701', date: '2026-07-01', payee: 'NW Structural & Willamette PT', category: 'income', type: 'income', amount: 9420.00, member: 'Joint', note: 'Elena & Daniel July combined net' },
-      { id: 't-0702', date: '2026-07-01', payee: 'OHSU Guest PT Workshop', category: 'income', type: 'income', amount: 360.00, member: 'Daniel', note: 'Pediatric gait workshop honorarium' },
-      { id: 't-0703', date: '2026-07-01', payee: 'Cascade Credit Union Mortgage', category: 'housing', type: 'expense', amount: 2385.00, member: 'Joint', note: 'Principal, interest & escrow' },
-      { id: 't-0704', date: '2026-07-05', payee: 'Trackers Earth Summer Camp', category: 'childcare', type: 'expense', amount: 930.00, member: 'Joint', note: 'Maya & Leo outdoor nature camp' },
-      { id: 't-0705', date: '2026-07-12', payee: 'New Seasons & WinCo Groceries', category: 'groceries', type: 'expense', amount: 968.00, member: 'Joint', note: 'Fourth of July cookout & weekly' },
-      { id: 't-0706', date: '2026-07-15', payee: 'PGE, Water & FiberNet', category: 'utilities', type: 'expense', amount: 368.50, member: 'Joint', note: 'Garden watering, electric & fiber' },
-      { id: 't-0707', date: '2026-07-19', payee: 'Division Street Food Carts', category: 'dining', type: 'expense', amount: 412.00, member: 'Joint', note: 'Family outings & iced coffee' },
-      { id: 't-0708', date: '2026-07-23', payee: 'Pacific Auto, Oil Service & Fuel', category: 'transport', type: 'expense', amount: 394.60, member: 'Joint', note: '60k wagon service & gorge drives' },
-      { id: 't-0709', date: '2026-07-26', payee: 'Cedar Mill Vet & Pharmacy', category: 'health', type: 'expense', amount: 242.00, member: 'Elena', note: 'Miso flea preventatives & Rx' },
-      { id: 't-0710', date: '2026-07-29', payee: 'River City Bicycles', category: 'home', type: 'expense', amount: 520.00, member: 'Joint', note: 'Leo\'s upgraded 20-inch bike & helmet' },
-
-      // June 2026
-      { id: 't-0601', date: '2026-06-01', payee: 'NW Structural & Willamette PT', category: 'income', type: 'income', amount: 9240.00, member: 'Joint', note: 'Pre-raise June combined net pay' },
-      { id: 't-0602', date: '2026-06-01', payee: 'Cascade Credit Union Mortgage', category: 'housing', type: 'expense', amount: 2385.00, member: 'Joint', note: 'Principal, interest & escrow' },
-      { id: 't-0603', date: '2026-06-04', payee: 'Oak Creek Afterschool & Gifts', category: 'childcare', type: 'expense', amount: 855.00, member: 'Joint', note: 'Final school month & teacher cards' },
-      { id: 't-0604', date: '2026-06-10', payee: 'Trader Joe\'s & WinCo Markets', category: 'groceries', type: 'expense', amount: 894.40, member: 'Joint', note: 'Weekly family groceries' },
-      { id: 't-0605', date: '2026-06-13', payee: 'PGE, Water & FiberNet', category: 'utilities', type: 'expense', amount: 326.00, member: 'Joint', note: 'Mild June utilities & fiber' },
-      { id: 't-0606', date: '2026-06-18', payee: 'Ken\'s Artisan & Heart Coffee', category: 'dining', type: 'expense', amount: 342.10, member: 'Joint', note: 'End-of-school pizza & roasters' },
-      { id: 't-0607', date: '2026-06-21', payee: 'Pacific Auto & TriMet Passes', category: 'transport', type: 'expense', amount: 344.00, member: 'Joint', note: 'Monthly transit & auto policy' },
-      { id: 't-0608', date: '2026-06-24', payee: 'Rose City Dental & Copays', category: 'health', type: 'expense', amount: 218.00, member: 'Joint', note: 'Elena & Daniel checkups' },
-      { id: 't-0609', date: '2026-06-28', payee: 'Parr Lumber & Portland Nursery', category: 'home', type: 'expense', amount: 396.50, member: 'Daniel', note: 'Cedar raised garden beds & tomatoes' },
+      ...txRows('2026-11', [
+        ['1101', '01', 'Cascade Credit Union Mortgage', 'housing', 2385, 'Joint', 'Principal, interest & escrow'],
+        ['1102', '01', 'NW Structural Group Payroll', 'income', 2640, 'Elena', 'Bi-monthly net paycheck'],
+        ['1103', '01', 'Willamette Pediatric Rehab', 'income', 2070, 'Daniel', 'Bi-monthly net paycheck'],
+        ['1104', '02', 'Oak Creek Afterschool Care', 'childcare', 680, 'Joint', 'Maya & Leo November tuition'],
+        ['1105', '03', "Trader Joe's Hawthorne", 'groceries', 184.4, 'Elena', 'Weekly pantry & produce'],
+        ['1106', '04', 'FiberNet Portland', 'utilities', 74.99, 'Joint', 'Gigabit home internet'],
+        ['1107', '05', 'TriMet Monthly Passes', 'transport', 112, 'Elena', 'Commuter rail & bus'],
+        ['1108', '06', "Ken's Artisan Pizza", 'dining', 86.5, 'Joint', 'Friday family dinner'],
+        ['1109', '08', 'Portland Farmers Market', 'groceries', 94.25, 'Daniel', 'Apples, squash, bread & eggs'],
+        ['1110', '09', 'Portland General Electric', 'utilities', 148.6, 'Joint', 'Autumn heat & lighting'],
+        ['1111', '10', 'Cedar Mill Veterinary', 'health', 132, 'Elena', 'Miso annual checkup & vaccines'],
+        ['1112', '11', 'WinCo Bulk Groceries', 'groceries', 228.75, 'Joint', 'Dry goods, oats & dairy'],
+        ['1113', '12', 'Maple Street Music Lessons', 'childcare', 185, 'Joint', 'Maya piano & Leo rhythm class'],
+        ['1114', '13', 'Shell Station — Burnside', 'transport', 58.4, 'Daniel', 'Suburban wagon refuel'],
+        ['1115', '14', "Powell's City of Books", 'home', 64.2, 'Elena', 'Kids chapter books & gift'],
+        ['1116', '15', 'NW Structural Group Payroll', 'income', 2640, 'Elena', 'Bi-monthly net paycheck'],
+        ['1117', '15', 'Willamette Pediatric Rehab', 'income', 2070, 'Daniel', 'Bi-monthly net paycheck'],
+        ['1118', '16', 'Heart Coffee Roasters', 'dining', 34.8, 'Daniel', 'Whole beans & pastries'],
+        ['1119', '17', 'New Seasons Market', 'groceries', 196.9, 'Elena', 'Mid-month groceries & lunchbox'],
+        ['1120', '18', 'Pacific Auto Insurance', 'transport', 138, 'Joint', 'Two-driver family policy'],
+        ['1121', '19', 'Rose City Dental Care', 'health', 96.5, 'Joint', 'Kids fluoride & copay'],
+        ['1122', '20', 'Laurelhurst Hardware', 'home', 118.45, 'Daniel', 'Weatherstripping & porch bulbs'],
+        ['1123', '21', 'Pho Oregon Family Supper', 'dining', 92.4, 'Joint', 'Saturday warm bowls'],
+        ['1124', '22', 'City of Portland Water', 'utilities', 98.2, 'Joint', 'Water & sewer monthly share'],
+        ['1125', '23', "Trader Joe's #143 Hawthorne", 'groceries', 244.6, 'Joint', 'Thanksgiving turkey, produce & pantry'],
+        ['1126', '24', "Lauretta Jean's & Coava", 'dining', 48.2, 'Elena', 'Thanksgiving pecan pie & coffee beans'],
+        ['1127', '24', 'REI Pearl District', 'home', 164.8, 'Joint', "Leo's rain boots & Maya's wool socks"],
+        ['1128', '25', 'Bistro Marigold', 'dining', 134.5, 'Joint', 'Elena & Daniel 11th anniversary dinner'],
+        ['1129', '25', 'NW Structural Seismic Review', 'income', 420, 'Elena', 'Laurelhurst bungalow permit review'],
+        ['1130', '26', 'Portland Parks — Buckman Pool', 'home', 54, 'Daniel', 'Maya & Leo winter swim lessons'],
+      ]),
+      ...txRows('2026-10', [
+        ['1001', '01', 'NW Structural Group Payroll', 'income', 5280, 'Elena', 'October bi-monthly net pay'],
+        ['1002', '01', 'Willamette Pediatric Rehab', 'income', 4140, 'Daniel', 'October bi-monthly net pay'],
+        ['1003', '01', 'Cascade Credit Union Mortgage', 'housing', 2385, 'Joint', 'Principal, interest & escrow'],
+        ['1004', '03', 'Oak Creek Afterschool & Music', 'childcare', 865, 'Joint', 'Maya & Leo care + piano lessons'],
+        ['1005', '09', "Trader Joe's & WinCo Markets", 'groceries', 912.3, 'Joint', 'Weekly produce, dairy & bulk staples'],
+        ['1006', '12', 'PGE, Portland Water & FiberNet', 'utilities', 342.8, 'Joint', 'Electric, water & gigabit fiber'],
+        ['1007', '16', "Ken's Artisan & Heart Coffee", 'dining', 348.5, 'Joint', 'Friday pizza nights & espresso beans'],
+        ['1008', '18', 'Pacific Auto, Shell & TriMet', 'transport', 336.4, 'Joint', 'Family policy, commuter rail & fuel'],
+        ['1009', '21', 'Hawthorne Optical & Pharmacy', 'health', 214, 'Elena', 'Contacts refill & family flu shots'],
+        ['1010', '27', 'Laurelhurst Hardware & Pumpkins', 'home', 428.9, 'Daniel', 'Kids Halloween costumes, bulbs & mulch'],
+      ]),
+      ...txRows('2026-09', [
+        ['0901', '01', 'NW Structural Group Payroll', 'income', 5280, 'Elena', 'September net pay'],
+        ['0902', '01', 'Willamette Pediatric Rehab', 'income', 4140, 'Daniel', 'September net pay'],
+        ['0903', '01', 'Cascade Credit Union Mortgage', 'housing', 2385, 'Joint', 'Principal, interest & escrow'],
+        ['0904', '04', 'Oak Creek Afterschool & Supplies', 'childcare', 918, 'Joint', 'Fall tuition + 4th/1st grade kits'],
+        ['0905', '10', 'New Seasons & Farmers Market', 'groceries', 886.2, 'Joint', 'Lunchbox snacks & late summer produce'],
+        ['0906', '14', 'PGE, Water & FiberNet', 'utilities', 318.4, 'Joint', 'Electric, water & fiber internet'],
+        ['0907', '18', 'Por Que No & Coava Coffee', 'dining', 324, 'Joint', 'Back-to-school tacos & morning coffee'],
+        ['0908', '20', 'Les Schwab Tires & TriMet', 'transport', 374.5, 'Daniel', 'Wagon tire rotation, passes & fuel'],
+        ['0909', '22', 'Sellwood Pediatrics & Copays', 'health', 195, 'Joint', 'Maya & Leo school physicals'],
+        ['0910', '26', "Powell's & Nordstrom Rack", 'home', 412.6, 'Elena', 'Kids fall sneakers & rain jackets'],
+      ]),
+      ...txRows('2026-08', [
+        ['0801', '01', 'NW Structural & Willamette PT', 'income', 9420, 'Joint', 'Elena & Daniel August combined net'],
+        ['0802', '01', 'Cascade Credit Union Mortgage', 'housing', 2385, 'Joint', 'Principal, interest & escrow'],
+        ['0803', '05', 'OMSI Science & Swim Day Camp', 'childcare', 960, 'Joint', 'Maya & Leo two-week summer camp'],
+        ['0804', '11', "Trader Joe's & PSU Farmers Market", 'groceries', 942.5, 'Joint', 'Hood strawberries, peaches & pantry'],
+        ['0805', '14', 'PGE Peak Summer & FiberNet', 'utilities', 392, 'Joint', 'August heatwave AC & home fiber'],
+        ['0806', '19', 'Salt & Straw & Hawthorne Carts', 'dining', 398.4, 'Joint', 'Summer patio suppers & cones'],
+        ['0807', '22', 'Pacific Auto & Coast Road Fuel', 'transport', 358.2, 'Daniel', 'Astoria weekend gas & insurance'],
+        ['0808', '25', 'Rose City Dental & Rx', 'health', 184, 'Joint', 'Cleanings & allergy meds'],
+        ['0809', '28', 'REI & Portland Nursery', 'home', 468, 'Joint', 'Camp lantern & backyard chairs'],
+      ]),
+      ...txRows('2026-07', [
+        ['0701', '01', 'NW Structural & Willamette PT', 'income', 9420, 'Joint', 'Elena & Daniel July combined net'],
+        ['0702', '01', 'OHSU Guest PT Workshop', 'income', 360, 'Daniel', 'Pediatric gait workshop honorarium'],
+        ['0703', '01', 'Cascade Credit Union Mortgage', 'housing', 2385, 'Joint', 'Principal, interest & escrow'],
+        ['0704', '05', 'Trackers Earth Summer Camp', 'childcare', 930, 'Joint', 'Maya & Leo outdoor nature camp'],
+        ['0705', '12', 'New Seasons & WinCo Groceries', 'groceries', 968, 'Joint', 'Fourth of July cookout & weekly'],
+        ['0706', '15', 'PGE, Water & FiberNet', 'utilities', 368.5, 'Joint', 'Garden watering, electric & fiber'],
+        ['0707', '19', 'Division Street Food Carts', 'dining', 412, 'Joint', 'Family outings & iced coffee'],
+        ['0708', '23', 'Pacific Auto, Oil Service & Fuel', 'transport', 394.6, 'Joint', '60k wagon service & gorge drives'],
+        ['0709', '26', 'Cedar Mill Vet & Pharmacy', 'health', 242, 'Elena', 'Miso flea preventatives & Rx'],
+        ['0710', '29', 'River City Bicycles', 'home', 520, 'Joint', "Leo's upgraded 20-inch bike & helmet"],
+      ]),
+      ...txRows('2026-06', [
+        ['0601', '01', 'NW Structural & Willamette PT', 'income', 9240, 'Joint', 'Pre-raise June combined net pay'],
+        ['0602', '01', 'Cascade Credit Union Mortgage', 'housing', 2385, 'Joint', 'Principal, interest & escrow'],
+        ['0603', '04', 'Oak Creek Afterschool & Gifts', 'childcare', 855, 'Joint', 'Final school month & teacher cards'],
+        ['0604', '10', "Trader Joe's & WinCo Markets", 'groceries', 894.4, 'Joint', 'Weekly family groceries'],
+        ['0605', '13', 'PGE, Water & FiberNet', 'utilities', 326, 'Joint', 'Mild June utilities & fiber'],
+        ['0606', '18', "Ken's Artisan & Heart Coffee", 'dining', 342.1, 'Joint', 'End-of-school pizza & roasters'],
+        ['0607', '21', 'Pacific Auto & TriMet Passes', 'transport', 344, 'Joint', 'Monthly transit & auto policy'],
+        ['0608', '24', 'Rose City Dental & Copays', 'health', 218, 'Joint', 'Elena & Daniel checkups'],
+        ['0609', '28', 'Parr Lumber & Portland Nursery', 'home', 396.5, 'Daniel', 'Cedar raised garden beds & tomatoes'],
+      ]),
     ],
     bills: [
-      { id: 'b-1', name: 'Cascade Credit Union Mortgage', category: 'housing', amount: 2385.00, dueDay: 1, autopay: true, account: 'Joint Checking', paidMonths: ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'] },
-      { id: 'b-2', name: 'Oak Creek Afterschool Care', category: 'childcare', amount: 680.00, dueDay: 2, autopay: true, account: 'Joint Checking', paidMonths: ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'] },
-      { id: 'b-3', name: 'FiberNet Gigabit Internet', category: 'utilities', amount: 74.99, dueDay: 4, autopay: true, account: 'Joint Visa', paidMonths: ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'] },
-      { id: 'b-4', name: 'Portland General Electric', category: 'utilities', amount: 148.60, dueDay: 9, autopay: true, account: 'Joint Checking', paidMonths: ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'] },
-      { id: 'b-5', name: 'Maple Street Music Lessons', category: 'childcare', amount: 185.00, dueDay: 12, autopay: false, account: 'Joint Checking', paidMonths: ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'] },
-      { id: 'b-6', name: 'Pacific Auto Insurance', category: 'transport', amount: 138.00, dueDay: 18, autopay: true, account: 'Joint Visa', paidMonths: ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'] },
-      { id: 'b-7', name: 'City of Portland Water', category: 'utilities', amount: 98.20, dueDay: 22, autopay: false, account: 'Joint Checking', paidMonths: ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'] },
-      { id: 'b-8', name: 'NW Natural Heating Gas', category: 'utilities', amount: 86.40, dueDay: 28, autopay: false, account: 'Joint Checking', paidMonths: ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10'] },
-      { id: 'b-9', name: 'Mint Family Mobile (2 Lines)', category: 'utilities', amount: 62.00, dueDay: 29, autopay: true, account: 'Joint Visa', paidMonths: ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10'] },
-      { id: 'b-10', name: 'Recology Curbside & Compost', category: 'housing', amount: 44.50, dueDay: 30, autopay: false, account: 'Joint Checking', paidMonths: ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10'] },
+      billRow('b-1', 'Cascade Credit Union Mortgage', 'housing', 2385, 1, true, 'Joint Checking', true),
+      billRow('b-2', 'Oak Creek Afterschool Care', 'childcare', 680, 2, true, 'Joint Checking', true),
+      billRow('b-3', 'FiberNet Gigabit Internet', 'utilities', 74.99, 4, true, 'Joint Visa', true),
+      billRow('b-4', 'Portland General Electric', 'utilities', 148.6, 9, true, 'Joint Checking', true),
+      billRow('b-5', 'Maple Street Music Lessons', 'childcare', 185, 12, false, 'Joint Checking', true),
+      billRow('b-6', 'Pacific Auto Insurance', 'transport', 138, 18, true, 'Joint Visa', true),
+      billRow('b-7', 'City of Portland Water', 'utilities', 98.2, 22, false, 'Joint Checking', true),
+      billRow('b-8', 'NW Natural Heating Gas', 'utilities', 86.4, 28, false, 'Joint Checking', false),
+      billRow('b-9', 'Mint Family Mobile (2 Lines)', 'utilities', 62, 29, true, 'Joint Visa', false),
+      billRow('b-10', 'Recology Curbside & Compost', 'housing', 44.5, 30, false, 'Joint Checking', false),
     ],
     goals: [
-      { id: 'g-1', name: 'Six-Month Emergency Cushion', purpose: 'High-yield reserve covering core family expenses', saved: 21400, target: 25000, monthlyPlan: 600, targetDate: '2027-05', accent: '#1e5643' },
-      { id: 'g-2', name: 'Maya & Leo College 529', purpose: 'Oregon 529 education savings plan', saved: 14850, target: 24000, monthlyPlan: 450, targetDate: '2028-09', accent: '#2d556b' },
-      { id: 'g-3', name: 'Roof & Gutter Replacement', purpose: '2027 preventive home maintenance reserve', saved: 5900, target: 8500, monthlyPlan: 325, targetDate: '2027-07', accent: '#a86f14' },
-      { id: 'g-4', name: 'Hood River Summer Cabin Trip', purpose: 'Weeklong family retreat & kayak rentals', saved: 2850, target: 4200, monthlyPlan: 225, targetDate: '2027-06', accent: '#b54523' },
+      goalRow('g-1', 'Six-Month Emergency Cushion', 'High-yield reserve covering core family expenses', 21400, 25000, 600, '2027-05', '#1e5643'),
+      goalRow('g-2', 'Maya & Leo College 529', 'Oregon 529 education savings plan', 14850, 24000, 450, '2028-09', '#2d556b'),
+      goalRow('g-3', 'Roof & Gutter Replacement', '2027 preventive home maintenance reserve', 5900, 8500, 325, '2027-07', '#a86f14'),
+      goalRow('g-4', 'Hood River Summer Cabin Trip', 'Weeklong family retreat & kayak rentals', 2850, 4200, 225, '2027-06', '#b54523'),
     ],
   };
 }
@@ -297,7 +334,7 @@ export function loadStore() {
       }
     }
   } catch {
-    // Fall back to in-memory seed when storage is blocked
+    // Fall back to in-memory seed
   }
   cachedState = createSeedState();
   return cachedState;
@@ -308,141 +345,15 @@ export function saveStore(state) {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {
-    // Ignore quota or privacy mode errors
+    // Ignore storage errors
   }
-}
-
-export function resetStore() {
-  cachedState = createSeedState();
-  saveStore(cachedState);
-  return cachedState;
-}
-
-export function getDailyCumulativeSpend(state, monthKey) {
-  const txs = getMonthTransactions(state, monthKey).filter((t) => t.type === 'expense');
-  const [y, m] = monthKey.split('-').map(Number);
-  const daysInMonth = new Date(y, m, 0).getDate();
-  const maxDay = monthKey === DEFAULT_MONTH ? TODAY_DAY : daysInMonth;
-  const daily = new Array(daysInMonth + 1).fill(0);
-  for (const tx of txs) {
-    const day = Number(tx.date.slice(8, 10));
-    if (day >= 1 && day <= daysInMonth) daily[day] += tx.amount;
-  }
-  const points = [];
-  let running = 0;
-  for (let d = 1; d <= maxDay; d++) {
-    running += daily[d];
-    points.push({ day: d, daily: daily[d], cumulative: running });
-  }
-  return { points, daysInMonth, maxDay };
-}
-
-export function addTransaction(state, input) {
-  const tx = {
-    id: `t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
-    date: input.date,
-    payee: input.payee.trim(),
-    category: input.type === 'income' ? 'income' : input.category,
-    type: input.type,
-    amount: Math.max(0.01, Number(input.amount) || 0),
-    member: input.member || 'Joint',
-    note: (input.note || '').trim(),
-  };
-  state.transactions.push(tx);
-  saveStore(state);
-  return tx;
-}
-
-export function updateTransaction(state, id, patch) {
-  const idx = state.transactions.findIndex((t) => t.id === id);
-  if (idx === -1) return null;
-  const current = state.transactions[idx];
-  const nextType = patch.type || current.type;
-  state.transactions[idx] = {
-    ...current,
-    ...patch,
-    payee: (patch.payee ?? current.payee).trim(),
-    category: nextType === 'income' ? 'income' : (patch.category || current.category),
-    amount: Math.max(0.01, Number(patch.amount ?? current.amount) || 0),
-    note: (patch.note ?? current.note).trim(),
-  };
-  saveStore(state);
-  return state.transactions[idx];
-}
-
-export function deleteTransaction(state, id) {
-  state.transactions = state.transactions.filter((t) => t.id !== id);
-  saveStore(state);
-}
-
-export function setBudgetLimit(state, monthKey, categoryId, limit) {
-  if (!state.budgets[monthKey]) {
-    state.budgets[monthKey] = { ...getMonthBudgets(state, DEFAULT_MONTH) };
-  }
-  state.budgets[monthKey][categoryId] = Math.max(0, Math.round(Number(limit) || 0));
-  saveStore(state);
 }
 
 export function toggleBillPaid(state, billId, monthKey) {
   const bill = state.bills.find((b) => b.id === billId);
   if (!bill) return null;
   const exists = bill.paidMonths.includes(monthKey);
-  if (exists) {
-    bill.paidMonths = bill.paidMonths.filter((m) => m !== monthKey);
-  } else {
-    bill.paidMonths.push(monthKey);
-  }
+  bill.paidMonths = exists ? bill.paidMonths.filter((m) => m !== monthKey) : [...bill.paidMonths, monthKey];
   saveStore(state);
   return { bill, paid: !exists };
-}
-
-export function addBill(state, input) {
-  const bill = {
-    id: `b-${Date.now().toString(36)}`,
-    name: input.name.trim(),
-    category: input.category || 'utilities',
-    amount: Math.max(1, Number(input.amount) || 0),
-    dueDay: Math.min(31, Math.max(1, Number(input.dueDay) || 15)),
-    autopay: Boolean(input.autopay),
-    account: (input.account || 'Joint Checking').trim(),
-    paidMonths: [],
-  };
-  state.bills.push(bill);
-  saveStore(state);
-  return bill;
-}
-
-export function deleteBill(state, billId) {
-  state.bills = state.bills.filter((b) => b.id !== billId);
-  saveStore(state);
-}
-
-export function contributeToGoal(state, goalId, amount) {
-  const goal = state.goals.find((g) => g.id === goalId);
-  if (!goal) return null;
-  goal.saved = Math.max(0, Math.round((goal.saved + Number(amount)) * 100) / 100);
-  saveStore(state);
-  return goal;
-}
-
-export function addGoal(state, input) {
-  const accents = ['#1e5643', '#2d556b', '#a86f14', '#b54523', '#5b5678'];
-  const goal = {
-    id: `g-${Date.now().toString(36)}`,
-    name: input.name.trim(),
-    purpose: (input.purpose || 'Household savings target').trim(),
-    saved: Math.max(0, Number(input.saved) || 0),
-    target: Math.max(50, Number(input.target) || 1000),
-    monthlyPlan: Math.max(25, Number(input.monthlyPlan) || 150),
-    targetDate: input.targetDate || '2027-12',
-    accent: accents[state.goals.length % accents.length],
-  };
-  state.goals.push(goal);
-  saveStore(state);
-  return goal;
-}
-
-export function deleteGoal(state, goalId) {
-  state.goals = state.goals.filter((g) => g.id !== goalId);
-  saveStore(state);
 }
