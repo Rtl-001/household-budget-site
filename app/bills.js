@@ -5,6 +5,8 @@ import { escapeHtml, formatMonthLabel, formatPercent, formatUSD } from './format
 export function renderBills(container, ctx) {
   const { state, monthKey } = ctx;
   const catMap = getCategoryMap();
+  const [y, m] = monthKey.split('-').map(Number);
+  const daysInMonth = new Date(y, m, 0).getDate();
   const sorted = [...state.bills].sort((a, b) => a.dueDay - b.dueDay);
 
   const totalDue = sorted.reduce((s, b) => s + b.amount, 0);
@@ -26,12 +28,13 @@ export function renderBills(container, ctx) {
 
   const billsByDay = new Map();
   for (const b of sorted) {
-    if (!billsByDay.has(b.dueDay)) billsByDay.set(b.dueDay, []);
-    billsByDay.get(b.dueDay).push(b);
+    const slotDay = Math.min(b.dueDay, daysInMonth);
+    if (!billsByDay.has(slotDay)) billsByDay.set(slotDay, []);
+    billsByDay.get(slotDay).push(b);
   }
 
   let calendarCells = '';
-  for (let day = 1; day <= 31; day++) {
+  for (let day = 1; day <= daysInMonth; day++) {
     const list = billsByDay.get(day) || [];
     let cls = '';
     if (list.length) {
@@ -49,17 +52,17 @@ export function renderBills(container, ctx) {
     const daysAway = bill.dueDay - TODAY_DAY;
     const isSoon = !isPaid && monthKey === DEFAULT_MONTH && daysAway >= 0 && daysAway <= 4;
     const dueBadge = daysAway === 0 ? 'Due today' : daysAway === 1 ? 'Tomorrow' : `In ${daysAway} days`;
-    return `<div class="bill-row ${isPaid ? 'is-paid' : ''}"><button type="button" class="bill-check ${isPaid ? 'is-paid' : ''}" data-toggle-bill="${bill.id}" aria-pressed="${isPaid}" aria-label="Toggle paid for ${escapeHtml(bill.name)}">${isPaid ? '&#10003;' : ''}</button><div class="bill-info"><div class="bill-name"><span>${escapeHtml(bill.name)}</span><span class="tag"><span class="cat-dot" style="background:${cat.color}"></span>${escapeHtml(cat.short || cat.name)}</span>${bill.autopay ? '<span class="tag tag-sage">Autopay</span>' : '<span class="tag">Manual</span>'}${isSoon ? `<span class="tag tag-rust">${dueBadge}</span>` : ''}</div><div class="bill-meta">Due on the ${bill.dueDay}${daySuffix(bill.dueDay)} of every month &middot; Paid from ${escapeHtml(bill.account)}</div></div><div class="bill-amount">${formatUSD(bill.amount)}</div><button type="button" class="btn btn-sm btn-danger" data-del-bill="${bill.id}" aria-label="Delete ${escapeHtml(bill.name)}">Remove</button></div>`;
+    return `<div class="bill-row ${isPaid ? 'is-paid' : ''}"><button type="button" class="bill-check ${isPaid ? 'is-paid' : ''}" data-toggle-bill="${bill.id}" aria-pressed="${isPaid}" aria-label="Toggle paid for ${escapeHtml(bill.name)}">${isPaid ? '&#10003;' : ''}</button><div class="bill-info"><div class="bill-name"><span>${escapeHtml(bill.name)}</span>${isPaid ? '<span class="tag tag-sage">&#10003; Paid</span>' : ''}<span class="tag"><span class="cat-dot" style="background:${cat.color}"></span>${escapeHtml(cat.short || cat.name)}</span>${bill.autopay ? '<span class="tag tag-sage hide-xs">Autopay</span>' : '<span class="tag hide-xs">Manual</span>'}${isSoon ? `<span class="tag tag-rust">${dueBadge}</span>` : ''}</div><div class="bill-meta">Due on the ${bill.dueDay}${daySuffix(bill.dueDay)} of every month &middot; Paid from ${escapeHtml(bill.account)}</div></div><div class="bill-amount">${formatUSD(bill.amount)}</div><button type="button" class="btn btn-sm btn-ghost-del" data-del-bill="${bill.id}" aria-label="Delete ${escapeHtml(bill.name)}">Remove</button></div>`;
   }).join('');
 
-  container.innerHTML = `<div class="page-header"><div><p class="page-kicker">Alvarez-Kim Recurring Commitments &middot; ${escapeHtml(state.household.location)}</p><h1 class="page-title">${escapeHtml(formatMonthLabel(monthKey, true))} Family Bills &amp; Autopay</h1></div><div class="page-actions"><button type="button" class="btn btn-primary" id="add-bill-btn">+ Add Recurring Bill</button></div></div>
-<section class="kpi-band">
+  container.innerHTML = `<div class="page-header"><div><p class="page-kicker">Alvarez-Kim Recurring Commitments &middot; ${escapeHtml(state.household.location)}</p><h1 class="page-title">${escapeHtml(formatMonthLabel(monthKey, true))} Family Bills &amp; Autopay</h1></div><div class="page-actions"><button type="button" class="btn btn-primary btn-sm-mobile" id="add-bill-btn">+ Add Recurring Bill</button></div></div>
+<section class="kpi-band bills-kpis">
   <article class="kpi-tile"><div class="kpi-head"><span class="kpi-label">Monthly Fixed Total</span></div><div class="kpi-value">${formatUSD(totalDue)}</div><div class="kpi-foot"><span>${sorted.length} recurring items</span></div></article>
   <article class="kpi-tile"><div class="kpi-head"><span class="kpi-label">Paid This Month</span></div><div class="kpi-value">${formatUSD(paidTotal)}</div><div class="kpi-foot"><span>${paidBills.length} of ${sorted.length} settled</span></div></article>
   <article class="kpi-tile tone-rust"><div class="kpi-head"><span class="kpi-label">Still Remaining</span></div><div class="kpi-value">${formatUSD(unpaidTotal)}</div><div class="kpi-foot"><span>${unpaidBills.length} bills awaiting payment</span></div></article>
   <article class="kpi-tile tone-amber"><div class="kpi-head"><span class="kpi-label">Autopay Coverage</span></div><div class="kpi-value">${formatPercent(totalDue > 0 ? autopayTotal / totalDue : 0, 0)}</div><div class="kpi-foot"><span>${formatUSD(autopayTotal)} automated</span></div></article>
 </section>
-<section class="sheet" style="margin-bottom:8px;"><div class="sheet-head"><div><h2 class="sheet-title">Due-Date Schedule (Days 1&ndash;31)</h2><p class="sheet-sub">Green = paid &middot; Amber = upcoming &middot; Rust = due within 4 days &middot; Boxed = Nov 26</p></div></div><div class="calendar-strip" aria-label="Monthly bill due dates">${calendarCells}</div></section>
+<section class="sheet" style="margin-bottom:8px;"><div class="sheet-head"><div><h2 class="sheet-title">Due-Date Schedule (Days 1&ndash;${daysInMonth})</h2><p class="sheet-sub">Green = paid &middot; Amber = upcoming &middot; Rust = due within 4 days &middot; Boxed = Nov 26</p></div></div><div class="calendar-strip" style="--days:${daysInMonth}" aria-label="Monthly bill due dates">${calendarCells}</div></section>
 <section class="sheet"><div class="sheet-head"><div><h2 class="sheet-title">Recurring Bill Checklist</h2><p class="sheet-sub">Check off bills as they clear Joint Checking or Visa</p></div><div class="seg-group" role="tablist" aria-label="Filter bills"><button type="button" class="seg-btn ${billFilter === 'all' ? 'is-active' : ''}" data-bill-filter="all">All (${sorted.length})</button><button type="button" class="seg-btn ${billFilter === 'unpaid' ? 'is-active' : ''}" data-bill-filter="unpaid">Unpaid (${unpaidBills.length})</button><button type="button" class="seg-btn ${billFilter === 'paid' ? 'is-active' : ''}" data-bill-filter="paid">Paid (${paidBills.length})</button><button type="button" class="seg-btn ${billFilter === 'autopay' ? 'is-active' : ''}" data-bill-filter="autopay">Autopay</button></div></div>${visible.length ? `<div class="bill-list is-schedule">${rowsHtml}</div>` : `<div class="empty-state">No bills match this filter for ${escapeHtml(formatMonthLabel(monthKey, true))}.</div>`}</section>`;
 
   bindBillsEvents(container, ctx);

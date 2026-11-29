@@ -1,6 +1,6 @@
 [
   { "file": "01-dashboard.png", "path": "#/dashboard", "viewport": { "width": 1280, "height": 800 } },
-  { "file": "02-bills.png", "path": "#/bills", "viewport": { "width": 1280, "height": 800 } },
+  { "file": "02-goals.png", "path": "#/goals", "viewport": { "width": 1280, "height": 800 } },
   { "file": "03-reports.png", "path": "#/reports", "viewport": { "width": 1280, "height": 800 } },
-  { "file": "04-phone.png", "path": "#/goals", "viewport": { "width": 390, "height": 844 } }
+  { "file": "04-phone-bills.png", "path": "#/bills", "viewport": { "width": 390, "height": 844 } }
 ]

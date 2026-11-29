@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Hearthbook — Household Budget &amp; Ledger</title>
-  <meta name="description" content="Offline-first household budget ledger for monthly cashflow, category envelopes, recurring bills, savings goals, and reports.">
+  <meta name="description" content="Hearthbook — offline household budget, envelopes, bills, goals, and reports.">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -33,9 +33,9 @@
 
       <div class="masthead-controls">
         <div class="month-picker" aria-label="Active budget month">
-          <button type="button" class="icon-btn" id="month-prev" title="Previous month" aria-label="Previous month">&lsaquo;</button>
+          <button type="button" class="icon-btn" id="month-prev" aria-label="Previous month">&lsaquo;</button>
           <select id="month-select" aria-label="Select month"></select>
-          <button type="button" class="icon-btn" id="month-next" title="Next month" aria-label="Next month">&rsaquo;</button>
+          <button type="button" class="icon-btn" id="month-next" aria-label="Next month">&rsaquo;</button>
         </div>
         <button type="button" class="btn-add-entry" id="quick-add-btn"><span aria-hidden="true">+</span> Add Entry</button>
       </div>
@@ -46,27 +46,27 @@
 
   <nav class="mobile-nav" id="mobile-nav" aria-label="Mobile sections">
     <a href="#/dashboard" data-route="dashboard">
-      <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="2.5" y="2.5" width="6.5" height="6.5" rx="1"/><rect x="11" y="2.5" width="6.5" height="6.5" rx="1"/><rect x="2.5" y="11" width="6.5" height="6.5" rx="1"/><rect x="11" y="11" width="6.5" height="6.5" rx="1"/></svg>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="2.5" width="6.5" height="6.5" rx="1"/><rect x="11" y="2.5" width="6.5" height="6.5" rx="1"/><rect x="2.5" y="11" width="6.5" height="6.5" rx="1"/><rect x="11" y="11" width="6.5" height="6.5" rx="1"/></svg>
       <span>Overview</span>
     </a>
     <a href="#/transactions" data-route="transactions">
-      <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3 5.5H17M3 10H17M3 14.5H13"/></svg>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5H17M3 10H17M3 14.5H13"/></svg>
       <span>Ledger</span>
     </a>
     <a href="#/budgets" data-route="budgets">
-      <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="2.5" y="4" width="15" height="12" rx="1.5"/><path d="M2.5 9H17.5"/></svg>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="4" width="15" height="12" rx="1.5"/><path d="M2.5 9H17.5"/></svg>
       <span>Budgets</span>
     </a>
     <a href="#/bills" data-route="bills">
-      <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="3" y="4" width="14" height="13" rx="1.5"/><path d="M7 2.5V5.5M13 2.5V5.5M3 8.5H17"/></svg>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="13" rx="1.5"/><path d="M7 2.5V5.5M13 2.5V5.5M3 8.5H17"/></svg>
       <span>Bills</span>
     </a>
     <a href="#/goals" data-route="goals">
-      <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="3"/></svg>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="3"/></svg>
       <span>Goals</span>
     </a>
     <a href="#/reports" data-route="reports">
-      <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3 15L7.5 10L11 12.5L17 5.5M2.5 17H17.5" stroke-linejoin="round"/></svg>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15L7.5 10L11 12.5L17 5.5M2.5 17H17.5" stroke-linejoin="round"/></svg>
       <span>Reports</span>
     </a>
   </nav>
